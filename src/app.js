@@ -9,6 +9,7 @@ const debugToggle = document.getElementById('debug-toggle');
 const debugTerminal = document.getElementById('debug-terminal');
 const jsonViewer = document.getElementById('json-viewer');
 const controlsPanel = document.querySelector('.controls-panel');
+const manualLrcInput = document.getElementById('manual-lrc-input');
 
 const LRCLIB_HEADERS = { 'User-Agent': 'PearLyrics/1.0.0 (https://github.com/pear-lyrics-overlay)' };
 const API_POLL_MS = 150;
@@ -205,6 +206,8 @@ let pearWs = null;
 let pearWsConnected = false;
 let pearPollTimer = null;
 let lastLyricsSource = '';
+let lastTrackState = null;
+const MANUAL_LRC_SOURCE = 'manual lrc';
 let wbwTimers = [];
 let wbwLineIndex = -1;
 const lyricsCacheMemory = loadLyricsCacheFromStorage();
@@ -333,6 +336,11 @@ function getLyricsFromCache(state) {
 
 function saveLyricsToCache(state, lines, source) {
     const key = buildCacheKey(state);
+    // A manually loaded .lrc always wins: an online result for the same key
+    // must not evict the user's own lyrics track.
+    if (lyricsCacheMemory.get(key)?.source === MANUAL_LRC_SOURCE && source !== MANUAL_LRC_SOURCE) {
+        return;
+    }
     const normalized = normalizeLinesForStorage(lines);
     if (!normalized.length) return;
 
@@ -1023,6 +1031,30 @@ bgInput.addEventListener('change', (e) => {
     }
 });
 
+manualLrcInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+
+    let lines = [];
+    try {
+        lines = parseLRCString(await file.text());
+    } catch (err) {
+        console.warn('Manual .lrc read failed:', err);
+    }
+    if (!lines.length) {
+        window.alert('No timestamped lines ("[mm:ss.xx] text") found in this .lrc file.');
+        return;
+    }
+    if (!lastTrackState?.title) {
+        window.alert('No song is playing yet — wait for the player to report a track, then load the .lrc again.');
+        return;
+    }
+
+    applyLyrics(lines, lastTrackState, MANUAL_LRC_SOURCE);
+    setLyricsStatus('found');
+});
+
 function resetPlaybackState() {
     currentLineIndex = -1;
     isFetchingFallback = false;
@@ -1037,6 +1069,7 @@ function resetState() {
     currentTrackId = '';
     currentBackgroundKey = '';
     cachedLyrics = null;
+    lastLyricsSource = '';
     resetPlaybackState();
 }
 
@@ -1224,12 +1257,14 @@ async function pollPearAPI() {
 }
 
 function processTrackState(state) {
+    lastTrackState = state;
     const trackIdentifier = state.videoId || `${state.title}|${state.artist}`;
 
     if (trackIdentifier !== currentTrackId) {
         resetPlaybackState();
         currentTrackId = trackIdentifier;
         currentBackgroundKey = '';
+        lastLyricsSource = '';
         cachedLyrics = getLyricsFromCache(state);
     }
 
@@ -1319,6 +1354,10 @@ async function findSyncedLyrics(state) {
 
 async function fetchOnlineSyncedFallback(state) {
     isFetchingFallback = true;
+    if (lastLyricsSource === MANUAL_LRC_SOURCE) {
+        isFetchingFallback = false;
+        return;
+    }
     const cached = getLyricsFromCache(state);
     if (cached?.length) {
         applyLyrics(cached, state, 'cache');
@@ -1335,8 +1374,11 @@ async function fetchOnlineSyncedFallback(state) {
         const synced = await findSyncedLyrics(state);
         if (synced) {
             const lines = parseLRCString(synced);
-            if (isCurrent()) applyLyrics(lines, state, 'lrclib');
-            else saveLyricsToCache(state, lines, 'lrclib');
+            if (!isCurrent()) {
+                saveLyricsToCache(state, lines, 'lrclib');
+            } else if (lastLyricsSource !== MANUAL_LRC_SOURCE) {
+                applyLyrics(lines, state, 'lrclib');
+            }
         } else if (isCurrent()) {
             fallbackFailed = true;
         }

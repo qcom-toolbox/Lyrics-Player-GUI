@@ -45,6 +45,12 @@
         </div>
         <div id="lyrics-status" class="lyrics-status">Waiting for the player…</div>
         <div class="control-group">
+            <label class="custom-file-upload" title="Load a synced .lrc file and use its lyrics for the current track instead of searching online">
+                <input type="file" id="manual-lrc-input" accept=".lrc,text/plain">
+                Manual Lyrics (.lrc)
+            </label>
+        </div>
+        <div class="control-group">
             <label for="hold-line-toggle" title="When a line's time runs out, keep its text on screen until the next line instead of showing the music note">Hold Until Next Line</label>
             <input type="checkbox" id="hold-line-toggle">
         </div>

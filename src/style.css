@@ -155,7 +155,7 @@ body[data-lyric-theme="vivid"] #bg-overlay.bg-pulse {
     padding: 6px 12px; border-radius: 6px; cursor: pointer; width: 100%; text-align: center;
 }
 .custom-file-upload:hover { background: rgba(255, 255, 255, 0.12); }
-#bg-input { display: none; }
+#bg-input, #manual-lrc-input { display: none; }
 
 #debug-terminal {
     background: rgba(0, 0, 0, 0.85); border: 1px solid rgba(255, 85, 85, 0.25);
