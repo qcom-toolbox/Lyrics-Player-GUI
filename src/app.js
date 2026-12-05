@@ -159,7 +159,41 @@ lyricModeSelect.value = lyricMode;
 lyricModeSelect.addEventListener('change', () => {
     lyricMode = lyricModeSelect.value;
     localStorage.setItem(LYRIC_MODE_STORAGE_KEY, lyricMode);
+    updateSidewaysVisibility();
     currentLineIndex = -1; // force re-render on next tick
+});
+
+// Instagram Block: the share of lines (with 2+ rows) that run one row
+// sideways along the block's edge.
+const sidewaysGroup = document.getElementById('sideways-group');
+const sidewaysSlider = document.getElementById('sideways-slider');
+const sidewaysValueEl = document.getElementById('sideways-value');
+const SIDEWAYS_STORAGE_KEY = 'pear-lyrics-sideways';
+
+function loadSidewaysPercent() {
+    const pct = Number(localStorage.getItem(SIDEWAYS_STORAGE_KEY));
+    return localStorage.getItem(SIDEWAYS_STORAGE_KEY) === null || Number.isNaN(pct)
+        ? 55
+        : Math.max(0, Math.min(100, pct));
+}
+
+let sidewaysChance = loadSidewaysPercent() / 100;
+sidewaysSlider.value = String(Math.round(sidewaysChance * 100));
+sidewaysValueEl.textContent = `${sidewaysSlider.value}%`;
+
+function updateSidewaysVisibility() {
+    sidewaysGroup.classList.toggle('hidden', lyricMode !== 'instagram');
+}
+updateSidewaysVisibility();
+
+sidewaysSlider.addEventListener('input', () => {
+    sidewaysChance = Number(sidewaysSlider.value) / 100;
+    sidewaysValueEl.textContent = `${sidewaysSlider.value}%`;
+    localStorage.setItem(SIDEWAYS_STORAGE_KEY, sidewaysSlider.value);
+});
+// Re-lay the current line once the slider is let go, so the change shows.
+sidewaysSlider.addEventListener('change', () => {
+    currentLineIndex = -1;
 });
 
 const commaBreakToggle = document.getElementById('comma-break-toggle');
@@ -1738,10 +1772,10 @@ function kbLayout(rows, lineIndex, size) {
     let side = null;
     let col = null;
     const roll = seededRand(lineIndex * 41 + 7);
-    if (rows.length >= 3 && roll < 0.55) {
+    if (rows.length >= 2 && roll < sidewaysChance) {
         // Left column reads bottom-to-top, so it takes the first row;
         // right column reads top-to-bottom and takes the last.
-        side = roll < 0.275 ? 'left' : 'right';
+        side = roll < sidewaysChance / 2 ? 'left' : 'right';
         col = side === 'left' ? rows[0] : rows[rows.length - 1];
         rows = side === 'left' ? rows.slice(1) : rows.slice(0, -1);
     }

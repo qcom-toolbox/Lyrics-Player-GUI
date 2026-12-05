@@ -96,6 +96,10 @@ body[data-lyric-theme="vivid"] #bg-overlay.bg-pulse {
 
 .control-group--disabled { opacity: 0.4; }
 
+.slider-wrap { display: flex; align-items: center; gap: 8px; }
+#sideways-slider { width: 110px; accent-color: #fff; cursor: pointer; }
+.slider-value { min-width: 34px; text-align: right; color: #fff; font-weight: bold; font-variant-numeric: tabular-nums; }
+
 .panel-divider { border: 0; height: 1px; background: var(--glass-border); margin: 2px 0; }
 
 #host-input,
