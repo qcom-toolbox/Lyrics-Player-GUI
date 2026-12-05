@@ -283,7 +283,8 @@ body[data-lyric-theme="vivid"] #bg-overlay.bg-pulse {
 }
 
 /* End Early — the line fades out before the next one starts. */
-.lyric-line.lyric-line--out {
+.lyric-line.lyric-line--out,
+.kb-stage.lyric-line--out {
     animation: lineFadeOut 0.4s ease forwards !important;
 }
 
@@ -294,6 +295,109 @@ body[data-lyric-theme="vivid"] #bg-overlay.bg-pulse {
 @keyframes iconBreathe {
     0%, 100% { transform: scale(1); opacity: 1; }
     50% { transform: scale(1.12); opacity: 0.75; }
+}
+
+/* ============================================================
+   Instagram "kinetic block" mode — words packed into a square,
+   rows scaled to fill its width, sometimes one row running
+   sideways; each new block pushes the last one off screen.
+   ============================================================ */
+.kb-stage {
+    position: relative;
+    width: 100%;
+}
+
+.kb-block {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    filter: drop-shadow(0 0 40px rgba(var(--alb-m-glow, 160, 120, 210), 0.45));
+    animation: kbIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kb-block--out {
+    animation: kbOut 0.5s cubic-bezier(0.55, 0, 0.75, 0.3) forwards;
+}
+
+.kb-inner {
+    display: flex;
+    align-items: center;
+    transform-origin: center;
+}
+
+.kb-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.kb-text {
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: -0.02em;
+    line-height: 0.92;
+    white-space: nowrap;
+}
+
+.kb-measure {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    font-size: 100px;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.kb-col {
+    writing-mode: vertical-rl;
+    text-align: center;
+    color: var(--alb-m-2, #b39cd0);
+}
+
+.kb-col--left {
+    transform: rotate(180deg);
+}
+
+.kb-word {
+    display: inline-block;
+    color: var(--alb-m-1, #ffffff);
+    opacity: 0;
+    transform: scale(0.6);
+    filter: blur(6px);
+}
+
+.kb-col .kb-word {
+    color: var(--alb-m-2, #b39cd0);
+}
+
+.kb-word--on {
+    animation: kbPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+body[data-lyric-theme="vivid"] .kb-block {
+    filter: drop-shadow(0 0 40px rgba(var(--alb-v-glow, 120, 180, 255), 0.5));
+}
+
+body[data-lyric-theme="vivid"] .kb-word {
+    color: var(--alb-v-1, #ffffff);
+}
+
+body[data-lyric-theme="vivid"] .kb-col .kb-word {
+    color: var(--alb-v-2, #9fc4ff);
+}
+
+@keyframes kbIn {
+    from { opacity: 0; transform: translate3d(var(--kb-x, 0), var(--kb-y, 0), 0) rotate(var(--kb-rot, 0deg)) scale(0.85); }
+    to   { opacity: 1; transform: none; }
+}
+
+@keyframes kbOut {
+    to { opacity: 0; transform: translate3d(var(--kb-out-x, 0), var(--kb-out-y, 0), 0) rotate(var(--kb-out-rot, 0deg)) scale(0.85); }
+}
+
+@keyframes kbPop {
+    to { opacity: 1; transform: scale(1); filter: blur(0); }
 }
 
 /* ============================================================

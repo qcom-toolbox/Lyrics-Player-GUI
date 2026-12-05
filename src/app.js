@@ -1557,7 +1557,8 @@ function getWordSlotMs(availableMs, wordCount) {
 function startWordByWord(textString, availableMs, lineIndex) {
     clearWbwTimers();
     wbwLineIndex = lineIndex;
-    lyricsTarget.innerHTML = '';
+    // The block mode keeps the old block on screen so it can slide out.
+    if (lyricMode !== 'instagram') lyricsTarget.innerHTML = '';
 
     const words = textString.split(/\s+/).filter(Boolean);
     if (!words.length) return;
@@ -1577,7 +1578,9 @@ function startWordByWord(textString, availableMs, lineIndex) {
     const burstMs = Math.max(120, Math.min(500, slotMs * 0.85));
     const lineMs = Math.max(160, Math.min(1300, slotMs * 0.95));
 
-    words.forEach((word, index) => {
+    if (lyricMode === 'instagram') {
+        showKineticBlock(words, slotMs, lineIndex);
+    } else words.forEach((word, index) => {
         const t = setTimeout(() => {
             if (wbwLineIndex !== lineIndex) return;
             if (lyricMode === 'build-up') {
@@ -1685,6 +1688,164 @@ function showBuildUp(words, revealedUpTo, burstMs, lineMs, lineIndex) {
     }
 
     lyricsTarget.appendChild(lineWrapper);
+}
+
+// Instagram "kinetic block" lyrics: the line's words are packed into a
+// square — each row scaled to fill the width, and on some lines one row runs
+// sideways down the left or right edge. Words pop in as they're sung, and
+// each new block shoves the previous one off screen from a different side.
+const KB_LINE_HEIGHT = 0.92;
+let kbMeasureEl = null;
+
+// Width of `text` at a 1px font size, in the block's font.
+function kbMeasure(text) {
+    if (!kbMeasureEl) {
+        kbMeasureEl = document.createElement('span');
+        kbMeasureEl.className = 'kb-text kb-measure';
+        document.body.appendChild(kbMeasureEl);
+    }
+    kbMeasureEl.textContent = text;
+    return (kbMeasureEl.offsetWidth || 100) / 100;
+}
+
+// Greedy rows of roughly even length, so the block comes out squarish.
+function kbGroupRows(words) {
+    const total = words.join(' ').length;
+    const target = Math.max(4, Math.round(Math.sqrt(total) * 1.35));
+    const rows = [];
+    let row = [];
+    words.forEach((text, index) => {
+        const len = row.map((w) => w.text).concat(text).join(' ').length;
+        if (row.length && len > target) {
+            rows.push(row);
+            row = [];
+        }
+        row.push({ text, index });
+    });
+    if (row.length) rows.push(row);
+    // Don't strand a tiny word ("a", "me") on a giant last row.
+    if (rows.length > 1 && rows[rows.length - 1].map((w) => w.text).join(' ').length <= 3) {
+        rows[rows.length - 2].push(...rows.pop());
+    }
+    return rows;
+}
+
+const kbRowText = (row) => row.map((w) => w.text).join(' ');
+
+function kbLayout(rows, lineIndex, size) {
+    const gap = size * 0.03;
+    const maxFont = size * 0.42;
+    let side = null;
+    let col = null;
+    const roll = seededRand(lineIndex * 41 + 7);
+    if (rows.length >= 3 && roll < 0.55) {
+        // Left column reads bottom-to-top, so it takes the first row;
+        // right column reads top-to-bottom and takes the last.
+        side = roll < 0.275 ? 'left' : 'right';
+        col = side === 'left' ? rows[0] : rows[rows.length - 1];
+        rows = side === 'left' ? rows.slice(1) : rows.slice(0, -1);
+    }
+    const widths = rows.map((r) => kbMeasure(kbRowText(r)));
+    const colLen = col ? kbMeasure(kbRowText(col)) : 0;
+    // The column's thickness depends on the stack's height, which depends
+    // on how much width the column leaves — a few rounds settle it.
+    let colW = col ? size * 0.2 : 0;
+    let fonts = [];
+    let stackH = 0;
+    let colFont = 0;
+    for (let i = 0; i < 4; i++) {
+        const innerW = size - (col ? colW + gap : 0);
+        fonts = widths.map((w) => Math.min(maxFont, innerW / w));
+        stackH = fonts.reduce((h, f) => h + f * KB_LINE_HEIGHT, 0);
+        if (!col) break;
+        colFont = Math.min(maxFont, stackH / colLen);
+        colW = colFont * KB_LINE_HEIGHT;
+    }
+    return { rows, fonts, stackH, col, colFont, side, gap };
+}
+
+function kbRowEl(row, font, spans, className) {
+    const el = document.createElement('div');
+    el.className = `kb-text ${className}`;
+    el.style.fontSize = `${font.toFixed(2)}px`;
+    row.forEach((w, i) => {
+        if (i) el.appendChild(document.createTextNode(' '));
+        const span = document.createElement('span');
+        span.className = 'kb-word';
+        span.textContent = w.text;
+        spans[w.index] = span;
+        el.appendChild(span);
+    });
+    return el;
+}
+
+const KB_DIRECTIONS = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+
+function showKineticBlock(words, slotMs, lineIndex) {
+    const size = Math.min(lyricsTarget.clientWidth || 600, window.innerHeight * 0.62, 620);
+
+    let stage = lyricsTarget.firstElementChild;
+    if (!stage || !stage.classList.contains('kb-stage')) {
+        lyricsTarget.innerHTML = '';
+        stage = document.createElement('div');
+        stage.className = 'kb-stage';
+        lyricsTarget.appendChild(stage);
+    }
+    stage.classList.remove('lyric-line--out');
+    stage.style.height = `${size}px`;
+
+    // Where this block comes from; the old one gets pushed the same way.
+    const [dx, dy] = KB_DIRECTIONS[Math.floor(seededRand(lineIndex * 53 + 11) * 4)];
+    const spin = seededRand(lineIndex * 61 + 5);
+    const rot = spin < 0.3 ? (spin < 0.15 ? -90 : 90) : (spin * 2 - 1) * 6;
+    const dist = size * 0.7;
+
+    [...stage.children].forEach((old) => {
+        if (old.classList.contains('kb-block--out')) return;
+        old.style.setProperty('--kb-out-x', `${-dx * dist}px`);
+        old.style.setProperty('--kb-out-y', `${-dy * dist}px`);
+        old.style.setProperty('--kb-out-rot', `${-rot * 0.5}deg`);
+        old.classList.add('kb-block--out');
+        setTimeout(() => old.remove(), 550);
+    });
+
+    const layout = kbLayout(kbGroupRows(words), lineIndex, size);
+    const spans = [];
+
+    const block = document.createElement('div');
+    block.className = 'kb-block';
+    block.style.setProperty('--kb-x', `${dx * dist}px`);
+    block.style.setProperty('--kb-y', `${dy * dist}px`);
+    block.style.setProperty('--kb-rot', `${rot}deg`);
+
+    const inner = document.createElement('div');
+    inner.className = 'kb-inner';
+    inner.style.gap = `${layout.gap}px`;
+    if (layout.stackH > size) inner.style.transform = `scale(${size / layout.stackH})`;
+
+    const stack = document.createElement('div');
+    stack.className = 'kb-stack';
+    layout.rows.forEach((row, i) => stack.appendChild(kbRowEl(row, layout.fonts[i], spans, 'kb-row')));
+
+    if (layout.col) {
+        const col = kbRowEl(layout.col, layout.colFont, spans, `kb-col kb-col--${layout.side}`);
+        col.style.height = `${layout.stackH}px`;
+        if (layout.side === 'left') inner.append(col, stack);
+        else inner.append(stack, col);
+    } else {
+        inner.appendChild(stack);
+    }
+
+    block.appendChild(inner);
+    stage.appendChild(block);
+
+    spans.forEach((span, index) => {
+        const t = setTimeout(() => {
+            if (wbwLineIndex !== lineIndex) return;
+            span.classList.add('kb-word--on');
+        }, index * slotMs);
+        wbwTimers.push(t);
+    });
 }
 
 function renderLoop() {
